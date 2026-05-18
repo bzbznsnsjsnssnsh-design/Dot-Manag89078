@@ -1,45 +1,58 @@
-# [Project name]
+# Manga Auto Translator
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+نظام ترجمة تلقائية للمانغا والمانهوا — خادم API + امتداد Chrome.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/api-server run dev` — تشغيل خادم الترجمة (port 8080)
+- `pnpm run typecheck` — فحص TypeScript لجميع الحزم
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- OCR: Tesseract.js (مُعالج كـ external في esbuild)
+- Translation: MyMemory Free API (بدون مفتاح API)
+- Build: esbuild (ESM bundle)
+- Extension: Chrome Manifest V3 + html2canvas
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/src/routes/translate.ts` — نقاط النهاية: `/api/translate-image`, `/api/translate-page`, `/api/languages`
+- `artifacts/api-server/src/services/ocr.ts` — خدمة OCR (Tesseract.js)
+- `artifacts/api-server/src/services/translation.ts` — خدمة الترجمة (MyMemory API)
+- `extension/` — امتداد Chrome الجاهز للتحميل
+- `manga-translator-extension.tar.gz` — ملف الامتداد المضغوط
+
+## API Endpoints
+
+- `GET  /api/languages` — قائمة جميع اللغات المدعومة
+- `POST /api/translate-image` — ترجمة صورة واحدة (Image Mode)
+- `POST /api/translate-page` — ترجمة صفحة كاملة (Full Page Mode)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Tesseract.js مُستثنى من esbuild bundling لأنه يستخدم Worker Threads
+- MyMemory API مجاني بدون مفتاح، حد 1000 كلمة/طلب مع تقسيم تلقائي للنصوص الطويلة
+- الامتداد يكتشف الوضع تلقائياً (Image vs Full Page) بناءً على تخطيط الصفحة
+- خلفية الامتداد (background.js) تجلب الصور عبر background service worker لتجاوز CORS
 
-## Product
+## Supported Languages
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- 56 لغة هدف (عربي، إنجليزي، فرنسي، إسباني، ألماني، روسي، ياباني، كوري، وغيرها)
+- 6 لغات OCR مصدر: Auto, English, Japanese, Korean, Chinese Simplified, Chinese Traditional
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- اللغة الافتراضية للترجمة: العربية (ar)
+- اللغة الافتراضية للمصدر: Auto (eng+jpn+kor+chi_sim)
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- يجب تشغيل `pnpm approve-builds` بعد تثبيت tesseract.js
+- tesseract.js يجب أن يكون في قائمة external في build.mjs
+- لاختبار الـ API استخدم `localhost:80` وليس المنفذ المباشر
 
 ## Pointers
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See the `pnpm-workspace` skill for workspace structure

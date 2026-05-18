@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Manga Auto Translator</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="header">
+    <div class="logo">📖</div>
+    <div class="title-block">
+      <h1>Manga Translator</h1>
+      <p>نظام الترجمة التلقائية</p>
+    </div>
+    <label class="toggle-wrap">
+      <input type="checkbox" id="enabledToggle" />
+      <span class="toggle"></span>
+    </label>
+  </div>
+
+  <div class="body">
+
+    <!-- Backend URL -->
+    <div class="section">
+      <label class="label">🔗 رابط الخادم (Backend URL)</label>
+      <input
+        type="url"
+        id="backendUrl"
+        placeholder="https://your-replit-url.replit.app"
+        class="input"
+        dir="ltr"
+      />
+      <div class="hint">أدخل رابط خادم Replit الخاص بك</div>
+    </div>
+
+    <!-- Target Language -->
+    <div class="section">
+      <label class="label">🌍 لغة الترجمة (هدف)</label>
+      <select id="targetLang" class="select"></select>
+    </div>
+
+    <!-- Source Language -->
+    <div class="section">
+      <label class="label">📄 لغة المصدر (OCR)</label>
+      <select id="sourceLang" class="select" dir="ltr">
+        <option value="auto">Auto Detect (English + Japanese + Korean)</option>
+        <option value="eng">English</option>
+        <option value="jpn">Japanese (日本語)</option>
+        <option value="kor">Korean (한국어)</option>
+        <option value="chi_sim">Chinese Simplified (简体)</option>
+        <option value="chi_tra">Chinese Traditional (繁體)</option>
+      </select>
+    </div>
+
+    <!-- Mode -->
+    <div class="section">
+      <label class="label">⚙️ وضع المعالجة</label>
+      <select id="mode" class="select">
+        <option value="auto">تلقائي (Auto)</option>
+        <option value="image">صورة بصورة (Image Mode)</option>
+        <option value="page">صفحة كاملة (Full Page Mode)</option>
+      </select>
+    </div>
+
+    <!-- Text Color -->
+    <div class="section">
+      <label class="label">🎨 لون النص</label>
+      <div class="color-row">
+        <input type="color" id="textColor" value="#ffffff" class="color-picker" />
+        <span id="textColorHex" class="color-hex">#ffffff</span>
+        <div class="color-presets">
+          <span class="preset" data-color="#ffffff" style="background:#ffffff;border:2px solid #555" title="أبيض"></span>
+          <span class="preset" data-color="#ffff00" style="background:#ffff00" title="أصفر"></span>
+          <span class="preset" data-color="#00ff00" style="background:#00ff00" title="أخضر"></span>
+          <span class="preset" data-color="#ff6b6b" style="background:#ff6b6b" title="أحمر فاتح"></span>
+          <span class="preset" data-color="#00bfff" style="background:#00bfff" title="أزرق فاتح"></span>
+          <span class="preset" data-color="#000000" style="background:#000000;border:2px solid #555" title="أسود"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Background Color -->
+    <div class="section">
+      <label class="label">🖼️ خلفية النص</label>
+      <div class="color-row">
+        <input type="color" id="bgColorPicker" value="#000000" class="color-picker" />
+        <div class="opacity-wrap">
+          <label class="small-label">شفافية</label>
+          <input type="range" id="bgOpacity" min="0" max="100" value="75" class="slider" />
+          <span id="bgOpacityVal">75%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Font Size -->
+    <div class="section">
+      <label class="label">🔡 حجم الخط</label>
+      <div class="slider-row">
+        <input type="range" id="fontSize" min="9" max="22" value="13" class="slider" />
+        <span id="fontSizeVal">13px</span>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="actions">
+      <button id="btnTranslate" class="btn btn-primary">▶ ترجم الآن</button>
+      <button id="btnClear" class="btn btn-secondary">✕ مسح التراكبات</button>
+    </div>
+
+    <div id="statusMsg" class="status hidden"></div>
+
+  </div>
+
+  <div class="footer">v1.0 — Manga Auto Translator</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
