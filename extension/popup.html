@@ -12,26 +12,13 @@
       <h1>Manga Translator</h1>
       <p>نظام الترجمة التلقائية</p>
     </div>
-    <label class="toggle-wrap">
+    <label class="toggle-wrap" title="تفعيل / تعطيل">
       <input type="checkbox" id="enabledToggle" />
       <span class="toggle"></span>
     </label>
   </div>
 
   <div class="body">
-
-    <!-- Backend URL -->
-    <div class="section">
-      <label class="label">🔗 رابط الخادم (Backend URL)</label>
-      <input
-        type="url"
-        id="backendUrl"
-        placeholder="https://your-replit-url.replit.app"
-        class="input"
-        dir="ltr"
-      />
-      <div class="hint">أدخل رابط خادم Replit الخاص بك</div>
-    </div>
 
     <!-- Target Language -->
     <div class="section">
@@ -43,7 +30,7 @@
     <div class="section">
       <label class="label">📄 لغة المصدر (OCR)</label>
       <select id="sourceLang" class="select" dir="ltr">
-        <option value="auto">Auto Detect (English + Japanese + Korean)</option>
+        <option value="auto">Auto Detect (EN + JA + KO)</option>
         <option value="eng">English</option>
         <option value="jpn">Japanese (日本語)</option>
         <option value="kor">Korean (한국어)</option>
@@ -104,15 +91,13 @@
     <!-- Actions -->
     <div class="actions">
       <button id="btnTranslate" class="btn btn-primary">▶ ترجم الآن</button>
-      <button id="btnClear" class="btn btn-secondary">✕ مسح التراكبات</button>
+      <button id="btnClear" class="btn btn-secondary">✕ مسح</button>
     </div>
 
     <div id="statusMsg" class="status hidden"></div>
-
   </div>
 
   <div class="footer">v1.0 — Manga Auto Translator</div>
-
   <script src="popup.js"></script>
 </body>
 </html>

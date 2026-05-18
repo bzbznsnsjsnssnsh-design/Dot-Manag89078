@@ -6,8 +6,10 @@
 const OVERLAY_CLASS = "manga-translator-overlay";
 const OVERLAY_WRAP_CLASS = "manga-translator-wrap";
 
+// Backend URL is injected at download time — do not change this line format
+const BACKEND_URL = "{{BACKEND_URL}}";
+
 let CONFIG = {
-  backendUrl: "",
   targetLang: "ar",
   sourceLang: "auto",
   textColor: "#ffffff",
@@ -48,7 +50,6 @@ function detectMode() {
   const images = getMangaImages();
   if (images.length === 0) return null;
 
-  // Check if images are vertically stacked (manhwa)
   const sorted = images
     .map((img) => ({ img, rect: img.getBoundingClientRect() }))
     .sort((a, b) => a.rect.top - b.rect.top);
@@ -61,8 +62,7 @@ function detectMode() {
     if (gap >= -10 && gap < 80) verticalStack++;
   }
 
-  const isScrollPage =
-    document.body.scrollHeight > window.innerHeight * 2;
+  const isScrollPage = document.body.scrollHeight > window.innerHeight * 2;
   const isManhwa =
     verticalStack >= Math.max(1, images.length - 2) && images.length > 1;
 
@@ -79,20 +79,19 @@ function fetchImageBase64(url) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ type: "FETCH_IMAGE", url }, (resp) => {
       if (chrome.runtime.lastError) return reject(chrome.runtime.lastError);
-      if (resp.success) resolve(resp.base64);
-      else reject(new Error(resp.error));
+      if (resp && resp.success) resolve(resp.base64);
+      else reject(new Error(resp?.error || "Fetch failed"));
     });
   });
 }
 
 // ─────────────────────────────────────────────
-// Draw image to canvas → base64 (same-origin fallback)
+// Image to base64 (CORS-safe)
 // ─────────────────────────────────────────────
 async function imageToBase64(img) {
   try {
     return await fetchImageBase64(img.src);
   } catch {
-    // fallback: canvas draw (works for same-origin)
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth || img.width;
     canvas.height = img.naturalHeight || img.height;
@@ -106,7 +105,7 @@ async function imageToBase64(img) {
 // API Calls
 // ─────────────────────────────────────────────
 async function callBackend(endpoint, body) {
-  const url = `${CONFIG.backendUrl}/api/${endpoint}`;
+  const url = `${BACKEND_URL}/api/${endpoint}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -173,7 +172,6 @@ async function processImageMode(images) {
 
     try {
       const base64 = await imageToBase64(img);
-
       const data = await callBackend("translate-image", {
         image_base64: base64,
         source_lang: CONFIG.sourceLang,
@@ -181,7 +179,6 @@ async function processImageMode(images) {
       });
 
       if (!data.success || !data.regions?.length) continue;
-
       overlayOnImage(img, data.regions, data.image_width, data.image_height);
     } catch (err) {
       console.warn("[MangaTranslator] Image failed:", err.message);
@@ -210,10 +207,8 @@ function overlayOnImage(img, regions, imgW, imgH) {
     if (!region.text?.trim()) continue;
     wrap.appendChild(createRegionDiv(region, scaleX, scaleY));
   }
-
   document.body.appendChild(wrap);
 
-  // Re-position on resize
   const reposition = () => {
     const r = img.getBoundingClientRect();
     wrap.style.top = `${r.top + window.scrollY}px`;
@@ -227,7 +222,6 @@ function overlayOnImage(img, regions, imgW, imgH) {
 // Mode B — Full Page Capture
 // ─────────────────────────────────────────────
 async function processFullPageMode() {
-  // Capture viewport using html2canvas
   const canvas = await html2canvas(document.body, {
     scale: Math.min(window.devicePixelRatio, 2),
     useCORS: true,
@@ -250,13 +244,11 @@ async function processFullPageMode() {
   });
 
   if (!data.success || !data.regions?.length) return;
-
   overlayOnPage(data.regions, data.page_width, data.page_height);
 }
 
 function overlayOnPage(regions, pageW, pageH) {
   removeOldOverlays();
-
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const scaleX = vw / (pageW || vw);
@@ -266,8 +258,7 @@ function overlayOnPage(regions, pageW, pageH) {
   wrap.className = `${OVERLAY_WRAP_CLASS} ${OVERLAY_CLASS}`;
   wrap.style.cssText = `
     position: fixed;
-    top: 0;
-    left: 0;
+    top: 0; left: 0;
     width: ${vw}px;
     height: ${vh}px;
     pointer-events: none;
@@ -278,7 +269,6 @@ function overlayOnPage(regions, pageW, pageH) {
     if (!region.text?.trim()) continue;
     wrap.appendChild(createRegionDiv(region, scaleX, scaleY));
   }
-
   document.body.appendChild(wrap);
 }
 
@@ -291,14 +281,7 @@ async function run() {
 
   try {
     await loadConfig();
-
     if (!CONFIG.enabled) return;
-    if (!CONFIG.backendUrl) {
-      console.warn(
-        "[MangaTranslator] No backend URL set. Open the extension popup and enter your server URL."
-      );
-      return;
-    }
 
     const mode = detectMode();
     if (!mode) return;
@@ -311,10 +294,7 @@ async function run() {
       try {
         await processFullPageMode();
       } catch (err) {
-        console.warn(
-          "[MangaTranslator] Full page failed, fallback to image mode:",
-          err.message
-        );
+        console.warn("[MangaTranslator] Full page fallback:", err.message);
         await processImageMode(getMangaImages());
       }
     }
@@ -323,7 +303,7 @@ async function run() {
   }
 }
 
-// Listen for messages from popup
+// Listen for popup messages
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === "TRANSLATE_NOW") {
     removeOldOverlays();
@@ -335,14 +315,14 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
-// Auto-run when page loads (with small delay for dynamic sites)
+// Auto-run
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => setTimeout(run, 1500));
 } else {
   setTimeout(run, 1500);
 }
 
-// Re-run on SPA navigation
+// SPA navigation detection
 let lastUrl = location.href;
 new MutationObserver(() => {
   if (location.href !== lastUrl) {

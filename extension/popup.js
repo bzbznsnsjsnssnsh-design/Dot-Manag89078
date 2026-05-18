@@ -59,11 +59,9 @@ const TARGET_LANGUAGES = [
   { code: "sl", name: "🇸🇮 Slovenščina" },
 ];
 
-// ─── DOM refs ───────────────────────────────
 const $ = (id) => document.getElementById(id);
 
 const enabledToggle = $("enabledToggle");
-const backendUrl = $("backendUrl");
 const targetLangSel = $("targetLang");
 const sourceLangSel = $("sourceLang");
 const modeSel = $("mode");
@@ -78,7 +76,6 @@ const btnTranslate = $("btnTranslate");
 const btnClear = $("btnClear");
 const statusMsg = $("statusMsg");
 
-// ─── Populate target language dropdown ──────
 function buildTargetLangSelect() {
   TARGET_LANGUAGES.forEach(({ code, name }) => {
     const opt = document.createElement("option");
@@ -88,7 +85,6 @@ function buildTargetLangSelect() {
   });
 }
 
-// ─── Status helper ──────────────────────────
 function showStatus(msg, type = "info", duration = 3000) {
   statusMsg.textContent = msg;
   statusMsg.className = `status ${type}`;
@@ -96,7 +92,6 @@ function showStatus(msg, type = "info", duration = 3000) {
   if (duration > 0) setTimeout(() => statusMsg.classList.add("hidden"), duration);
 }
 
-// ─── Build bgColor string ───────────────────
 function buildBgColor(hex, opacity) {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
@@ -104,33 +99,23 @@ function buildBgColor(hex, opacity) {
   return `rgba(${r},${g},${b},${opacity / 100})`;
 }
 
-// ─── Save to storage ─────────────────────────
 function saveSettings() {
-  const bgColor = buildBgColor(
-    bgColorPicker.value,
-    parseInt(bgOpacitySlider.value)
-  );
-
-  const settings = {
+  const bgColor = buildBgColor(bgColorPicker.value, parseInt(bgOpacitySlider.value));
+  chrome.storage.sync.set({
     enabled: enabledToggle.checked,
-    backendUrl: backendUrl.value.replace(/\/$/, ""),
     targetLang: targetLangSel.value,
     sourceLang: sourceLangSel.value,
     mode: modeSel.value,
     textColor: textColorPicker.value,
     bgColor,
     fontSize: fontSizeSlider.value,
-  };
-
-  chrome.storage.sync.set(settings);
+  });
 }
 
-// ─── Load from storage ───────────────────────
 function loadSettings() {
   chrome.storage.sync.get(
     {
       enabled: true,
-      backendUrl: "",
       targetLang: "ar",
       sourceLang: "auto",
       mode: "auto",
@@ -140,7 +125,6 @@ function loadSettings() {
     },
     (data) => {
       enabledToggle.checked = data.enabled;
-      backendUrl.value = data.backendUrl;
       targetLangSel.value = data.targetLang;
       sourceLangSel.value = data.sourceLang;
       modeSel.value = data.mode;
@@ -149,10 +133,7 @@ function loadSettings() {
       fontSizeSlider.value = data.fontSize;
       fontSizeVal.textContent = `${data.fontSize}px`;
 
-      // Parse bgColor to extract hex + opacity
-      const match = data.bgColor.match(
-        /rgba?\((\d+),(\d+),(\d+),?([\d.]+)?\)/
-      );
+      const match = data.bgColor.match(/rgba?\((\d+),(\d+),(\d+),?([\d.]+)?\)/);
       if (match) {
         const r = parseInt(match[1]).toString(16).padStart(2, "0");
         const g = parseInt(match[2]).toString(16).padStart(2, "0");
@@ -166,79 +147,58 @@ function loadSettings() {
   );
 }
 
-// ─── Event Listeners ─────────────────────────
 function setupListeners() {
-  // Auto-save on change
-  [
-    enabledToggle, backendUrl, targetLangSel, sourceLangSel,
-    modeSel, textColorPicker, bgColorPicker, bgOpacitySlider, fontSizeSlider,
-  ].forEach((el) => el.addEventListener("change", saveSettings));
+  [enabledToggle, targetLangSel, sourceLangSel, modeSel, textColorPicker, bgColorPicker, bgOpacitySlider, fontSizeSlider]
+    .forEach((el) => el.addEventListener("change", saveSettings));
 
-  backendUrl.addEventListener("input", saveSettings);
-
-  // Text color sync
   textColorPicker.addEventListener("input", () => {
     textColorHex.textContent = textColorPicker.value;
     saveSettings();
   });
 
-  // BG opacity display
   bgOpacitySlider.addEventListener("input", () => {
     bgOpacityVal.textContent = `${bgOpacitySlider.value}%`;
     saveSettings();
   });
 
-  // Font size display
   fontSizeSlider.addEventListener("input", () => {
     fontSizeVal.textContent = `${fontSizeSlider.value}px`;
     saveSettings();
   });
 
-  // Color presets
   document.querySelectorAll(".preset").forEach((el) => {
     el.addEventListener("click", () => {
-      const color = el.dataset.color;
-      textColorPicker.value = color;
-      textColorHex.textContent = color;
+      textColorPicker.value = el.dataset.color;
+      textColorHex.textContent = el.dataset.color;
       saveSettings();
     });
   });
 
-  // Translate button
   btnTranslate.addEventListener("click", async () => {
-    const url = backendUrl.value.trim();
-    if (!url) {
-      showStatus("❌ الرجاء إدخال رابط الخادم أولاً", "error");
-      return;
-    }
-
     showStatus("⏳ جارٍ الترجمة...", "info", 0);
     btnTranslate.disabled = true;
-
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       await chrome.tabs.sendMessage(tab.id, { type: "TRANSLATE_NOW" });
       showStatus("✅ تم إرسال أمر الترجمة!", "success");
     } catch {
-      showStatus("❌ تعذّر التواصل مع الصفحة. أعد تحميلها ثم حاول.", "error");
+      showStatus("❌ أعد تحميل الصفحة ثم حاول مرة أخرى", "error");
     } finally {
       btnTranslate.disabled = false;
     }
   });
 
-  // Clear button
   btnClear.addEventListener("click", async () => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       await chrome.tabs.sendMessage(tab.id, { type: "CLEAR_OVERLAYS" });
-      showStatus("✅ تم مسح التراكبات", "success");
+      showStatus("✅ تم مسح الترجمات", "success");
     } catch {
       showStatus("❌ تعذّر التواصل مع الصفحة", "error");
     }
   });
 }
 
-// ─── Init ────────────────────────────────────
 buildTargetLangSelect();
 loadSettings();
 setupListeners();
