@@ -1,10 +1,10 @@
 /**
  * Manga Auto Translator — Content Script
- * Supports: Image Mode (separate panels) + Full Page Mode (manhwa scroll)
+ * Floating button on page + Image/Full Page modes
  */
 
-const OVERLAY_CLASS = "manga-translator-overlay";
 const OVERLAY_WRAP_CLASS = "manga-translator-wrap";
+const FLOAT_BTN_ID = "manga-translator-fab";
 
 // Backend URL is injected at download time — do not change this line format
 const BACKEND_URL = "{{BACKEND_URL}}";
@@ -32,6 +32,179 @@ async function loadConfig() {
       resolve();
     });
   });
+}
+
+// ─────────────────────────────────────────────
+// Floating Action Button
+// ─────────────────────────────────────────────
+function injectFloatingButton() {
+  if (document.getElementById(FLOAT_BTN_ID)) return;
+
+  const fab = document.createElement("div");
+  fab.id = FLOAT_BTN_ID;
+  fab.innerHTML = `
+    <div id="manga-fab-inner">
+      <button id="manga-fab-translate" title="ترجم الصفحة">
+        <span id="manga-fab-icon">📖</span>
+        <span id="manga-fab-label">ترجم</span>
+      </button>
+      <button id="manga-fab-clear" title="مسح الترجمات" style="display:none">✕</button>
+    </div>
+    <div id="manga-fab-status"></div>
+  `;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #manga-translator-fab {
+      position: fixed;
+      bottom: 28px;
+      left: 28px;
+      z-index: 2147483647;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      user-select: none;
+    }
+    #manga-fab-inner {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #manga-fab-translate {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 18px;
+      background: linear-gradient(135deg, #7c3aed, #6d28d9);
+      color: #fff;
+      border: none;
+      border-radius: 50px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 18px rgba(109,40,217,0.55);
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+      outline: none;
+      white-space: nowrap;
+    }
+    #manga-fab-translate:hover {
+      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 22px rgba(109,40,217,0.7);
+    }
+    #manga-fab-translate:active { transform: scale(0.96); }
+    #manga-fab-translate:disabled {
+      background: linear-gradient(135deg, #4c2d8f, #3b1e6e);
+      cursor: not-allowed;
+      transform: none;
+    }
+    #manga-fab-clear {
+      width: 36px;
+      height: 36px;
+      background: rgba(30,30,40,0.85);
+      color: #aaa;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 50%;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+      outline: none;
+    }
+    #manga-fab-clear:hover { background: rgba(220,50,50,0.75); color: #fff; }
+    #manga-fab-status {
+      margin-top: 7px;
+      font-size: 12px;
+      color: #fff;
+      background: rgba(20,20,30,0.82);
+      border-radius: 8px;
+      padding: 0;
+      max-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      transition: max-width 0.3s, padding 0.3s;
+      backdrop-filter: blur(4px);
+    }
+    #manga-fab-status.visible {
+      max-width: 260px;
+      padding: 5px 12px;
+    }
+    @keyframes manga-spin {
+      from { transform: rotate(0deg); } to { transform: rotate(360deg); }
+    }
+    .manga-fab-spinning { animation: manga-spin 0.9s linear infinite; display: inline-block; }
+  `;
+  document.head.appendChild(style);
+  document.body.appendChild(fab);
+
+  // Drag support
+  let dragging = false, startX = 0, startY = 0, origLeft = 0, origBottom = 0;
+  fab.addEventListener("mousedown", (e) => {
+    if (e.target.tagName === "BUTTON" || e.target.closest("button")) return;
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    origLeft = parseInt(fab.style.left || "28");
+    origBottom = parseInt(fab.style.bottom || "28");
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    fab.style.left = Math.max(8, origLeft + (e.clientX - startX)) + "px";
+    fab.style.bottom = Math.max(8, origBottom - (e.clientY - startY)) + "px";
+  });
+  document.addEventListener("mouseup", () => { dragging = false; });
+
+  // Buttons
+  document.getElementById("manga-fab-translate").addEventListener("click", () => {
+    runTranslation();
+  });
+  document.getElementById("manga-fab-clear").addEventListener("click", () => {
+    removeOldOverlays();
+    processedImages = new WeakSet();
+    setFabStatus("", false);
+    document.getElementById("manga-fab-clear").style.display = "none";
+    document.getElementById("manga-fab-label").textContent = "ترجم";
+    document.getElementById("manga-fab-icon").textContent = "📖";
+    document.getElementById("manga-fab-icon").classList.remove("manga-fab-spinning");
+  });
+}
+
+function setFabStatus(msg, spinning = false) {
+  const status = document.getElementById("manga-fab-status");
+  const icon = document.getElementById("manga-fab-icon");
+  if (!status) return;
+  if (msg) {
+    status.textContent = msg;
+    status.classList.add("visible");
+  } else {
+    status.textContent = "";
+    status.classList.remove("visible");
+  }
+  if (icon) {
+    if (spinning) {
+      icon.textContent = "⟳";
+      icon.classList.add("manga-fab-spinning");
+    } else {
+      icon.classList.remove("manga-fab-spinning");
+    }
+  }
+}
+
+function setFabLoading(loading) {
+  const btn = document.getElementById("manga-fab-translate");
+  const label = document.getElementById("manga-fab-label");
+  const icon = document.getElementById("manga-fab-icon");
+  if (!btn) return;
+  btn.disabled = loading;
+  if (loading) {
+    label.textContent = "جارٍ...";
+    icon.textContent = "⟳";
+    icon.classList.add("manga-fab-spinning");
+  } else {
+    label.textContent = "ترجم";
+    icon.classList.remove("manga-fab-spinning");
+    icon.textContent = "📖";
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -63,8 +236,7 @@ function detectMode() {
   }
 
   const isScrollPage = document.body.scrollHeight > window.innerHeight * 2;
-  const isManhwa =
-    verticalStack >= Math.max(1, images.length - 2) && images.length > 1;
+  const isManhwa = verticalStack >= Math.max(1, images.length - 2) && images.length > 1;
 
   if (CONFIG.mode === "image") return "image";
   if (CONFIG.mode === "page") return "page";
@@ -119,9 +291,7 @@ async function callBackend(endpoint, body) {
 // Overlay Helpers
 // ─────────────────────────────────────────────
 function removeOldOverlays() {
-  document
-    .querySelectorAll(`.${OVERLAY_WRAP_CLASS}`)
-    .forEach((el) => el.remove());
+  document.querySelectorAll(`.${OVERLAY_WRAP_CLASS}`).forEach((el) => el.remove());
 }
 
 function isRTL(lang) {
@@ -166,11 +336,13 @@ function createRegionDiv(region, scaleX, scaleY) {
 // Mode A — Image by Image
 // ─────────────────────────────────────────────
 async function processImageMode(images) {
+  let translated = 0;
   for (const img of images) {
     if (processedImages.has(img)) continue;
     processedImages.add(img);
 
     try {
+      setFabStatus(`⏳ معالجة صورة ${translated + 1} / ${images.length}...`, true);
       const base64 = await imageToBase64(img);
       const data = await callBackend("translate-image", {
         image_base64: base64,
@@ -180,10 +352,12 @@ async function processImageMode(images) {
 
       if (!data.success || !data.regions?.length) continue;
       overlayOnImage(img, data.regions, data.image_width, data.image_height);
+      translated++;
     } catch (err) {
       console.warn("[MangaTranslator] Image failed:", err.message);
     }
   }
+  return translated;
 }
 
 function overlayOnImage(img, regions, imgW, imgH) {
@@ -215,13 +389,14 @@ function overlayOnImage(img, regions, imgW, imgH) {
     wrap.style.left = `${r.left + window.scrollX}px`;
   };
   window.addEventListener("resize", reposition);
-  window.addEventListener("scroll", reposition);
 }
 
 // ─────────────────────────────────────────────
 // Mode B — Full Page Capture
 // ─────────────────────────────────────────────
 async function processFullPageMode() {
+  setFabStatus("📸 جارٍ التقاط الصفحة...", true);
+
   const canvas = await html2canvas(document.body, {
     scale: Math.min(window.devicePixelRatio, 2),
     useCORS: true,
@@ -235,6 +410,7 @@ async function processFullPageMode() {
     windowHeight: window.innerHeight,
   });
 
+  setFabStatus("🔍 جارٍ تحليل النص...", true);
   const base64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
 
   const data = await callBackend("translate-page", {
@@ -243,8 +419,9 @@ async function processFullPageMode() {
     target_lang: CONFIG.targetLang,
   });
 
-  if (!data.success || !data.regions?.length) return;
+  if (!data.success || !data.regions?.length) return 0;
   overlayOnPage(data.regions, data.page_width, data.page_height);
+  return data.regions.length;
 }
 
 function overlayOnPage(regions, pageW, pageH) {
@@ -255,7 +432,7 @@ function overlayOnPage(regions, pageW, pageH) {
   const scaleY = vh / (pageH || vh);
 
   const wrap = document.createElement("div");
-  wrap.className = `${OVERLAY_WRAP_CLASS} ${OVERLAY_CLASS}`;
+  wrap.className = OVERLAY_WRAP_CLASS;
   wrap.style.cssText = `
     position: fixed;
     top: 0; left: 0;
@@ -273,53 +450,87 @@ function overlayOnPage(regions, pageW, pageH) {
 }
 
 // ─────────────────────────────────────────────
-// Main
+// Main translation runner (called by FAB + popup)
 // ─────────────────────────────────────────────
-async function run() {
+async function runTranslation() {
   if (isProcessing) return;
   isProcessing = true;
+  removeOldOverlays();
+  processedImages = new WeakSet();
+
+  setFabLoading(true);
+  setFabStatus("🔄 جارٍ التهيئة...", true);
 
   try {
     await loadConfig();
-    if (!CONFIG.enabled) return;
+    if (!CONFIG.enabled) {
+      setFabStatus("❌ الترجمة معطّلة من الإعدادات", false);
+      setTimeout(() => setFabStatus(""), 3000);
+      return;
+    }
 
     const mode = detectMode();
-    if (!mode) return;
+    if (!mode) {
+      setFabStatus("⚠️ لم يتم العثور على صور مانغا", false);
+      setTimeout(() => setFabStatus(""), 3000);
+      return;
+    }
 
-    console.log(`[MangaTranslator] Mode: ${mode.toUpperCase()}`);
-
+    let count = 0;
     if (mode === "image") {
-      await processImageMode(getMangaImages());
+      count = await processImageMode(getMangaImages());
     } else {
       try {
-        await processFullPageMode();
+        count = await processFullPageMode();
       } catch (err) {
         console.warn("[MangaTranslator] Full page fallback:", err.message);
-        await processImageMode(getMangaImages());
+        setFabStatus("↩️ جارٍ المحاولة بوضع الصورة...", true);
+        count = await processImageMode(getMangaImages());
       }
     }
+
+    if (count > 0) {
+      setFabStatus(`✅ تمت ترجمة ${count} منطقة!`, false);
+      document.getElementById("manga-fab-clear").style.display = "flex";
+      setTimeout(() => setFabStatus(""), 4000);
+    } else {
+      setFabStatus("⚠️ لم يُعثر على نص للترجمة", false);
+      setTimeout(() => setFabStatus(""), 4000);
+    }
+  } catch (err) {
+    setFabStatus("❌ خطأ: " + err.message, false);
+    setTimeout(() => setFabStatus(""), 5000);
   } finally {
+    setFabLoading(false);
     isProcessing = false;
   }
 }
 
+// ─────────────────────────────────────────────
 // Listen for popup messages
+// ─────────────────────────────────────────────
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.type === "TRANSLATE_NOW") {
-    removeOldOverlays();
-    processedImages = new WeakSet();
-    run();
-  }
+  if (msg.type === "TRANSLATE_NOW") runTranslation();
   if (msg.type === "CLEAR_OVERLAYS") {
     removeOldOverlays();
+    processedImages = new WeakSet();
+    setFabStatus("", false);
+    const clearBtn = document.getElementById("manga-fab-clear");
+    if (clearBtn) clearBtn.style.display = "none";
   }
 });
 
-// Auto-run
+// ─────────────────────────────────────────────
+// Init
+// ─────────────────────────────────────────────
+function init() {
+  injectFloatingButton();
+}
+
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => setTimeout(run, 1500));
+  document.addEventListener("DOMContentLoaded", init);
 } else {
-  setTimeout(run, 1500);
+  init();
 }
 
 // SPA navigation detection
@@ -329,6 +540,6 @@ new MutationObserver(() => {
     lastUrl = location.href;
     processedImages = new WeakSet();
     removeOldOverlays();
-    setTimeout(run, 2000);
+    setTimeout(init, 1500);
   }
 }).observe(document.body, { childList: true, subtree: true });
